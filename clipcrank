@@ -121,6 +121,7 @@ Examples:
   $progname --add-thumbnail --image cover.jpg input.mp4 output.mp4
   $progname --add-thumbnail --image cover.png input.mp3 output.mp3
   $progname --add-thumbnail --replace --image "cover image.png" input.mp3 output.mp3
+  $progname --join file1.mp4 file2.mp4 out.mp4
   $progname --remux input.mkv output.mp4
   $progname --info input.mov
 EOF
