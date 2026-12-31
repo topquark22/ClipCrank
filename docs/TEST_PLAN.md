@@ -160,6 +160,20 @@ When native Windows `ffprobe` is used under Cygwin, its output may contain carri
 tr -d '\r'
 ```
 
+### Still-image re-encoding to JPEG
+
+Run the focused regression suite:
+
+```sh
+bash test/image-reencode-test.sh
+```
+
+It verifies default and explicit JPEG output names, lossy and lossless WebP
+input, ICC profiles, misleading and absent filename extensions, other still-image
+formats, preserved dimensions (including odd dimensions), JPEG quality, explicit
+MP4 output compatibility, overwrite and input-alias protection, rejection of
+invalid options and non-still input, and cleanup after failed encoding.
+
 ## Add-Audio Tests
 
 The canonical audio fixture is:

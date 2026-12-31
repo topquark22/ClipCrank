@@ -9,6 +9,7 @@
 ## Features
 
 - Converts (re-encodes) video to H.264/AAC MP4
+- Converts WebP and other still images to standard JPEG
 - Creates video clips using optional start/end times, re-encoding to H.264/AAC by default
 - Trims audio-only input using optional start/end times and encodes the result as MP3
 - Captures single or multiple JPEG frames
@@ -83,7 +84,7 @@ An operation must be selected explicitly, except that `--start` or `--end` may d
 The available operations currently are:
 
 - `--join` — join compatible videos or audio, or normalize all inputs with `--reencode`
-- `--reencode` — recode video as standardized H.264/AAC MP4
+- `--reencode` — recode video as H.264/AAC MP4, audio as MP3, or still images as JPEG
 - `--add-audio` — add or replace audio using a video or still image as input
 - `--extract-audio` — extract the first audio stream as MP3
 - `--remove-audio` — remove the audio stream and create H.264 MP4 output
@@ -145,6 +146,29 @@ Use `--reencode` to convert an input video into standardized MP4 output:
 ./clipcrank --reencode input.mov
 ./clipcrank --reencode input.mov output.mp4
 ```
+
+#### Still-image re-encoding
+
+WebP images can be re-encoded as standard 8-bit JPEG files:
+
+```sh
+./clipcrank --reencode image.webp
+./clipcrank --reencode image.webp output.jpg
+./clipcrank --reencode --jpeg-quality 95 original.jpg normalized.jpeg
+```
+
+With WebP input (including a still image named `.webp`), the default output
+replaces the input extension with `.jpg` (or appends it if there is no extension).
+An explicit `.jpg` or `.jpeg`
+output also supports other still-image formats that FFmpeg can decode. Use
+an explicit different output path if the default name would be the input.
+An explicit `.mp4` output retains the existing video re-encoding behavior.
+
+JPEG output retains the source dimensions, uses 8-bit 4:2:0 color and does not
+preserve transparency. `--jpeg-quality N` accepts 1–100 (default 90).
+Still-image re-encoding does not accept clipping, frame-rate, or metadata
+editing options. Descriptive metadata is not copied. Existing output requires
+`--force`; the input file is never overwritten.
 
 ### Adding or replacing audio
 
@@ -415,6 +439,7 @@ bash test/join-test.sh
 bash test/join-audio-test.sh
 bash test/mp3-thumbnail-test.sh
 bash test/webp-test.sh
+bash test/image-reencode-test.sh
 ```
 
 ## Exit Behavior

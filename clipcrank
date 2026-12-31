@@ -54,7 +54,7 @@ Usage:
   $progname --add-thumbnail --image IMAGE [--replace] INPUT.mp3 OUTPUT.mp3
 
 Video re-encoding and clipping:
-  --reencode                 Re-encode video to H.264/AAC MP4 or audio-only input to MP3
+  --reencode                 Re-encode video to H.264/AAC MP4, audio to MP3, or still images to JPEG
   --start TIME               Start clip at TIME
   --end TIME                 End clip at TIME
   --copy-stream              Copy H.264/AAC streams when clipping
@@ -79,7 +79,7 @@ Frame capture:
   --frame TIME               Capture a JPEG frame
   --interval TIME            Capture repeated frames at TIME intervals
   --count N                  Number of frames to capture
-  --jpeg-quality N           JPEG quality from 1 to 100
+  --jpeg-quality N           JPEG quality from 1 to 100 (frame capture or image re-encoding)
 
 Metadata and information:
   --info                     Display technical media information and exit
@@ -109,6 +109,7 @@ Timestamp format:
 Examples:
   $progname --reencode input.avi output.mp4
   $progname --reencode input.m4a output.mp3
+  $progname --reencode input.webp output.jpg
   $progname --start 10 --end 20 input.mp4 clip.mp4
   $progname --copy-stream --start 10 --end 20 input.mp4 clip.mp4
   $progname --add-audio image.png audio.wav output.mp4
@@ -606,8 +607,11 @@ validate_frame_modes() {
             exit 2
         fi
         if [ "$jpeg_quality_set" = true ]; then
-            error "--jpeg-quality requires --frame"
-            exit 2
+            if [ "$reencode" = false ]; then
+                error "--jpeg-quality requires --frame or still-image --reencode"
+                exit 2
+            fi
+            validate_jpeg_quality
         fi
         return
     fi
@@ -934,6 +938,29 @@ capture_frame() {
         -q:v "$(jpeg_qscale)" \
         -f image2 \
         "$tmp_output"
+}
+
+run_reencode_image() {
+  input=$1
+  tmp_output=$2
+
+  ffmpeg \
+    -hide_banner \
+    -loglevel error \
+    -y \
+    -i "$input" \
+    -map 0:v:0 \
+    -frames:v 1 \
+    -an \
+    -dn \
+    -sn \
+    -map_metadata -1 \
+    -c:v mjpeg \
+    -pix_fmt yuvj420p \
+    -q:v "$(jpeg_qscale)" \
+    -f image2 \
+    -update 1 \
+    "$tmp_output"
 }
 
 run_ffmpeg() {
@@ -1782,6 +1809,95 @@ fi
 if [ ! -r "$input" ]; then
     error "input file is not readable: $input"
     exit 1
+fi
+
+image_reencode=false
+if [ "$reencode" = true ]; then
+  case "$requested_output" in
+    *.[jJ][pP][gG]|*.[jJ][pP][eE][gG]) image_reencode=true ;;
+    *.[mM][pP]4) ;;
+    *)
+      if ! has_audio_stream "$input"; then
+        case "$input" in
+          *.[wW][eE][bB][pP]) image_reencode=true ;;
+          *) [ "$(probe_value "$input" stream=codec_name v:0)" != webp ] || image_reencode=true ;;
+        esac
+      fi
+      ;;
+  esac
+fi
+
+if [ "$image_reencode" = true ]; then
+  if [ "$clip_requested" = true ] || [ -n "$fps" ] || [ "$cfr" = true ] || [ "$preserve_metadata" = true ] || [ "${#metadata_args[@]}" -gt 0 ]; then
+    error "still-image --reencode cannot be combined with clipping, frame-rate, or metadata editing options"
+    exit 2
+  fi
+
+  if [ -z "$requested_output" ]; then
+    case "${input##*/}" in
+      *.*) output="${input%.*}.jpg" ;;
+      *)   output="${input}.jpg" ;;
+    esac
+  else
+    output=$requested_output
+  fi
+
+  case "$output" in
+    *.[jJ][pP][gG]|*.[jJ][pP][eE][gG]) ;;
+    *)
+      error "still-image --reencode output must use .jpg or .jpeg"
+      exit 2
+      ;;
+  esac
+
+  if [ "$input" = "$output" ] || [ "$input" -ef "$output" ]; then
+    error "input and output paths must be different"
+    exit 1
+  fi
+
+  if [ "$force" = false ] && [ -e "$output" ]; then
+    error "output file already exists: $output"
+    exit 1
+  fi
+
+  if [ -d "$output" ]; then
+    error "output path is a directory: $output"
+    exit 1
+  fi
+
+  if ! have_command ffprobe; then
+    error "ffprobe is not installed or not on PATH"
+    exit 127
+  fi
+
+  if has_audio_stream "$input" || [ "$(classify_visual_input "$input")" != image ]; then
+    error "still-image --reencode requires a single-frame image without audio"
+    exit 1
+  fi
+
+  tmp_output=$(mktemp -- "${output}.part.XXXXXX")
+
+  cleanup() {
+    [ ! -e "$tmp_output" ] || rm -f -- "$tmp_output"
+  }
+
+  trap cleanup EXIT INT TERM HUP
+
+  info "re-encoding still image to JPEG with quality $jpeg_quality"
+  if ! run_reencode_image "$input" "$tmp_output" || [ ! -s "$tmp_output" ]; then
+    error "image re-encoding failed"
+    exit 1
+  fi
+
+  mv -f -- "$tmp_output" "$output"
+  trap - EXIT INT TERM HUP
+  printf 'created: %s\n' "$output"
+  exit 0
+fi
+
+if [ "$jpeg_quality_set" = true ] && [ -z "$frame_time" ]; then
+  error "--jpeg-quality requires --frame or still-image --reencode"
+  exit 2
 fi
 
 audio_only_reencode=false

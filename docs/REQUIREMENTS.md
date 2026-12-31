@@ -20,7 +20,7 @@ Operations must normally be selected explicitly. `--start` or `--end` may select
 
 The script shall support the following operations:
 
-- `--reencode` to create standardized H.264/AAC MP4 output from video input or standardized MP3 output from audio-only input,
+- `--reencode` to create standardized H.264/AAC MP4 output from video input, standardized MP3 output from audio-only input, or JPEG output from still-image input,
 - `--add-audio` to add or replace audio using video or still-image visual input,
 - `--extract-audio` to extract the first audio stream as MP3,
 - `--remove-audio` to create H.264 MP4 output without an audio stream,
@@ -81,6 +81,8 @@ For audio-only `--reencode`, when no explicit output path is given, the script s
 
 Explicit audio-only `--reencode` output paths shall use the `.mp3` extension.
 
+For still-image `--reencode`, an explicit `.jpg` or `.jpeg` output shall select JPEG output. For WebP input, including a still image named with a `.webp` extension, the default output name shall replace the input extension with `.jpg` or append `.jpg` if no extension exists. An explicit `.mp4` output shall retain video re-encoding behavior. The input file shall not be overwritten, even with `--force`.
+
 For stream-copy video clipping, the same derived `.mp4` output naming rule shall apply when no explicit output path is given.
 
 For audio-only clipping, output shall use the `.mp3` extension. If deriving the default `.mp3` output path would produce the same path as the input, an explicit output path shall be required.
@@ -125,7 +127,7 @@ With `--force`, an existing final output shall be replaced only after the new te
 
 ### 5. Re-encoding Behavior
 
-When `--reencode` is selected, the script shall classify the input as video or audio-only using `ffprobe`.
+When `--reencode` is selected, the script shall classify the input as video, audio-only, or still-image input using `ffprobe` and the requested output format.
 
 For video input, or when video clipping is requested without `--copy-stream`, the script shall invoke `ffmpeg` to:
 
@@ -154,6 +156,17 @@ For audio-only input, `--reencode` shall:
 - move the completed temporary file into place only after successful conversion.
 
 Audio-only `--reencode` shall accept any input audio format that the installed FFmpeg build can decode, including formats such as M4A, WAV, FLAC, Ogg Vorbis, and MP3. This requirement does not imply arbitrary output codec selection: audio-only `--reencode` output shall currently be MP3.
+
+For still-image JPEG re-encoding, the script shall:
+
+- require a single decoded visual frame and no audio stream,
+- classify the image from content rather than requiring a particular filename extension,
+- encode one standard 8-bit 4:2:0 JPEG with the original image dimensions,
+- honor `--jpeg-quality` with the same range and default as frame capture,
+- omit descriptive metadata and reject clipping, frame-rate, and metadata-editing options,
+- write temporary output and replace the final output only after a successful encode.
+
+JPEG output does not support an alpha channel.
 
 ### 6. Video Encoding
 
@@ -366,7 +379,7 @@ The script shall support `--jpeg-quality N`, with values from 1 through 100.
 
 JPEG quality shall default to 90 when not specified.
 
-`--jpeg-quality` shall require frame-capture mode.
+`--jpeg-quality` shall require frame-capture mode or still-image JPEG re-encoding.
 
 Frame capture shall not be accepted with clipping, frame-rate, or metadata-editing options.
 
