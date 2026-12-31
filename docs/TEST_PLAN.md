@@ -202,7 +202,22 @@ Expected:
 - output video codec is H.264,
 - output audio codec is AAC,
 - the still image is displayed for the duration of the audio,
+- video and audio stream durations agree to within one output video frame,
+- the prepared AAC packets are copied without truncation or a second audio encode,
 - the output basename corresponds to the audio input basename when the default naming rule is exercised.
+
+The focused duration regression suite is:
+
+```sh
+bash test/still-audio-duration-test.sh
+```
+
+It covers WAV input, VBR MP3 with no Xing duration header, fractional frame
+rates, audio shorter than one video frame, concurrent encodes, and failure
+cleanup. It verifies the actual stream durations and compares AAC packet
+payloads with an independently encoded reference. A command wrapper rejects
+unbounded still-image encoding with `-shortest` and checks that the final
+encoding uses a finite frame count and copies the already encoded AAC stream.
 
 ### Format-agnostic still-image detection
 

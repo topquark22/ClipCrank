@@ -187,7 +187,7 @@ The replacement audio may use any format that the installed `ffmpeg` can decode.
 ./clipcrank --add-audio image.tiff soundtrack.mp3 output.mp4
 ```
 
-Still-image input is detected from the media itself rather than from a filename-extension whitelist, so any still-image format that the installed FFmpeg can decode may be used. This includes WebP images with embedded ICC colour profiles. The still image is decoded once and the decoded frame is repeated for the duration of the audio. If the output filename is omitted for still-image input, the default output basename is derived from the audio filename plus an `.mp4` extension.
+Still-image input is detected from the media itself rather than from a filename-extension whitelist, so any still-image format that the installed FFmpeg can decode may be used. This includes WebP images with embedded ICC colour profiles. The still image is decoded once and repeated for the duration of the audio. ClipCrank first encodes the soundtrack to AAC, then calculates a finite image-frame count from the finalized audio duration. The complete AAC stream is copied into the MP4 without a second audio encode; the video duration is rounded up to the next frame boundary. If the output filename is omitted for still-image input, the default output basename is derived from the audio filename plus an `.mp4` extension.
 
 ### Extracting audio
 
@@ -440,6 +440,7 @@ bash test/join-audio-test.sh
 bash test/mp3-thumbnail-test.sh
 bash test/webp-test.sh
 bash test/image-reencode-test.sh
+bash test/still-audio-duration-test.sh
 ```
 
 ## Exit Behavior

@@ -230,6 +230,16 @@ The script shall classify still-image versus video input from decoded media cont
 
 The script shall decode the still image once and repeat the decoded frame using a generic video filter rather than repeatedly looping the compressed input or depending on an image-format-specific looping option.
 
+For still-image input the script shall encode the supplied first audio stream
+once as AAC in a temporary MP4 container, measure the finalized audio stream's
+duration, and calculate the finite output frame count by rounding up to the
+next video frame boundary. It shall copy the complete prepared AAC stream to
+the final MP4 without a second audio encode or truncation. The video duration
+shall differ from the prepared audio duration by no more than one output
+frame (subject to container timestamp rounding). At least one frame shall
+be created for a nonempty audio stream, even when audio is shorter than a
+video frame. Temporary audio shall be removed on completion or failure.
+
 `--add-audio` shall not accept `--start` or `--end`.
 
 `--add-audio` with still-image input shall not accept `--preserve-metadata`.

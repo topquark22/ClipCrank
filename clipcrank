@@ -1080,6 +1080,22 @@ run_copy_clip() {
         "$tmp_output"
 }
 
+prepare_still_audio() {
+  ffmpeg \
+    -hide_banner \
+    -loglevel error \
+    -y \
+    -i "$1" \
+    -map 0:a:0 \
+    -vn \
+    -dn \
+    -sn \
+    -c:a aac \
+    -b:a 192k \
+    -f mp4 \
+    "$2"
+}
+
 run_add_audio() {
     encoder=$1
     media_input=$2
@@ -1108,12 +1124,48 @@ EOF
 
     first_input_args=()
     audio_filter_args=()
+    audio_codec_args=( -c:a aac -b:a 192k )
     shortest_args=()
     video_filters=$(build_video_filters)
     if [ "$input_is_image" = true ]; then
-        # Repeat the decoded frame instead of repeatedly reopening the image.
-        video_filters="loop=loop=-1:size=1:start=0,$video_filters"
-        shortest_args=( -shortest )
+        # Use a finalized AAC stream to determine the actual audio duration.
+        # An infinite frame loop with -shortest can leave a long silent tail.
+        prepared_audio=$(mktemp -- "${tmp_output}.audio.XXXXXX") || return 1
+        if ! prepare_still_audio "$audio_input" "$prepared_audio"; then
+            error "audio preparation failed"
+            return 1
+        fi
+        audio_duration=$(probe_value "$prepared_audio" stream=duration a:0)
+        if ! [[ "$audio_duration" =~ ^[0-9]+([.][0-9]+)?$ ]] ||
+           ! awk -v d="$audio_duration" 'BEGIN {exit !(d > 0)}'; then
+            error "could not determine prepared audio duration"
+            return 1
+        fi
+
+        image_rate=$fps
+        if [ -z "$image_rate" ]; then
+            image_rate=$(probe_value "$media_input" stream=r_frame_rate v:0)
+            if ! [[ "$image_rate" =~ ^[0-9]+/[0-9]+$ ]] ||
+               ! awk -F/ 'BEGIN {ok=0} $1>0 && $2>0 {ok=1} END {exit !ok}' <<< "$image_rate"; then
+                image_rate=25
+            fi
+            video_filters="$video_filters,fps=$image_rate"
+        fi
+        image_frames=$(awk -v d="$audio_duration" -v r="$image_rate" '
+            BEGIN {
+                n=split(r,a,"/")
+                frames=d*a[1]/(n==2 ? a[2] : 1)
+                count=int(frames)
+                if (frames>count) count++
+                if (count<1) count=1
+                printf "%.0f",count
+            }')
+
+        audio_input=$prepared_audio
+        audio_codec_args=( -c:a copy )
+        # Assign fresh timestamps and use a finite frame count, rounded up.
+        # A time-based trim can become unbounded if it rounds to zero ticks.
+        video_filters="loop=loop=-1:size=1:start=0,settb=AVTB,setpts=N/($image_rate*TB),$video_filters,trim=end_frame=$image_frames"
     else
         first_input_args=( -fflags +genpts )
         audio_filter_args=( -af apad )
@@ -1138,8 +1190,7 @@ EOF
         -pix_fmt yuv420p \
         -vf "$video_filters" \
         -movflags +faststart \
-        -c:a aac \
-        -b:a 192k \
+        "${audio_codec_args[@]}" \
         "${audio_filter_args[@]}" \
         "${shortest_args[@]}" \
         -f mp4 \
@@ -2535,8 +2586,10 @@ if [ "$add_audio" = true ]; then
     info "using video encoder: $video_encoder"
     info "adding audio: $audio_input"
 
+    prepared_audio=
     cleanup() {
         [ ! -e "$tmp_output" ] || rm -f "$tmp_output"
+        [ -z "$prepared_audio" ] || rm -f -- "$prepared_audio"
     }
 
     trap cleanup EXIT INT TERM HUP
@@ -2547,6 +2600,7 @@ if [ "$add_audio" = true ]; then
     fi
 
     mv -f -- "$tmp_output" "$output"
+    cleanup
     trap - EXIT INT TERM HUP
     printf 'created: %s\n' "$output"
     exit 0
