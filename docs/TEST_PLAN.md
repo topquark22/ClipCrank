@@ -202,6 +202,17 @@ It then runs `--add-audio` using that file as the visual input.
 
 Expected: the operation succeeds because the visual input is classified from decoded media content rather than from `.jpg`, `.jpeg`, or `.png` naming.
 
+The focused regression suite also tests lossless WebP and lossy WebP with an
+embedded ICC profile, including a WebP file named with a `.jpg` extension:
+
+```sh
+bash test/webp-test.sh
+```
+
+It verifies H.264/AAC output and duration, default output naming, MP4 thumbnails,
+MP3 cover art and audio integrity, multi-frame video classification, and
+rejection of invalid images.
+
 ### Video plus replacement audio
 
 ```sh

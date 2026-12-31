@@ -334,17 +334,18 @@ classify_visual_input() {
         exit 127
     fi
 
+    # Named fields keep frame side data (such as ICC profiles) separate.
     kind=$(
         ffprobe \
             -v error \
             -select_streams v:0 \
             -show_frames \
             -show_entries frame=media_type \
-            -of csv=p=0 \
+            -of default=noprint_wrappers=1 \
             "$input" 2>/dev/null |
         tr -d '\r' |
         awk '
-            $0 == "video" {
+            $0 == "media_type=video" {
                 count++
                 if (count >= 2) {
                     print "video"
