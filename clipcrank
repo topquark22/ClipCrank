@@ -1082,8 +1082,10 @@ EOF
     first_input_args=()
     audio_filter_args=()
     shortest_args=()
+    video_filters=$(build_video_filters)
     if [ "$input_is_image" = true ]; then
-        first_input_args=( -stream_loop -1 )
+        # Repeat the decoded frame instead of repeatedly reopening the image.
+        video_filters="loop=loop=-1:size=1:start=0,$video_filters"
         shortest_args=( -shortest )
     else
         first_input_args=( -fflags +genpts )
@@ -1107,7 +1109,7 @@ EOF
         "${metadata_args[@]}" \
         "${encoder_args[@]}" \
         -pix_fmt yuv420p \
-        -vf "$(build_video_filters)" \
+        -vf "$video_filters" \
         -movflags +faststart \
         -c:a aac \
         -b:a 192k \

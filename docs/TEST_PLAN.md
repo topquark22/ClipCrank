@@ -203,7 +203,9 @@ It then runs `--add-audio` using that file as the visual input.
 Expected: the operation succeeds because the visual input is classified from decoded media content rather than from `.jpg`, `.jpeg`, or `.png` naming.
 
 The focused regression suite also tests lossless WebP and lossy WebP with an
-embedded ICC profile, including a WebP file named with a `.jpg` extension:
+embedded ICC profile, including a WebP file named with a `.jpg` extension and
+a JPEG file named with a `.webp` extension. The JPEG case verifies that decoded
+frame looping works without demuxer looping, including a custom frame rate:
 
 ```sh
 bash test/webp-test.sh

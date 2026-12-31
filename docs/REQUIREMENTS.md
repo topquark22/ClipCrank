@@ -215,7 +215,7 @@ Still-image input shall not be restricted by filename extension. Any still-image
 
 The script shall classify still-image versus video input from decoded media content using `ffprobe`.
 
-The script shall use generic input looping for still-image input rather than depending on an image-format-specific looping option.
+The script shall decode the still image once and repeat the decoded frame using a generic video filter rather than repeatedly looping the compressed input or depending on an image-format-specific looping option.
 
 `--add-audio` shall not accept `--start` or `--end`.
 

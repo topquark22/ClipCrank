@@ -31,6 +31,34 @@ done
 
 printf 'PASS: WebP default output name\n'
 
+# JPEG data can also have a misleading .webp suffix. Disallow demuxer
+# looping so this test detects the repeated-decoding regression regardless
+# of the speed of the machine running it.
+ffmpeg -v error -i "$plain" -frames:v 1 -c:v mjpeg "$work/jpeg.jpg"
+cp "$work/jpeg.jpg" "$work/jpeg.webp"
+[ "$(probe v:0 stream=codec_name "$work/jpeg.webp")" = mjpeg ] || fail 'fixture is not JPEG'
+mkdir "$work/bin"
+real_ffmpeg=$(command -v ffmpeg)
+cat > "$work/bin/ffmpeg" <<'SH'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  if [ "$arg" = -stream_loop ]; then
+    echo 'FAIL: still image must not use demuxer looping' >&2
+    exit 1
+  fi
+done
+exec "$REAL_FFMPEG" "$@"
+SH
+chmod +x "$work/bin/ffmpeg"
+cp "$work/sound.mp3" "$work/jpeg-audio.mp3"
+PATH="$work/bin:$PATH" REAL_FFMPEG="$real_ffmpeg" ./clipcrank --add-audio --fps 30 "$work/jpeg.webp" "$work/jpeg-audio.mp3"
+[ "$(probe v:0 stream=codec_name,width,height "$work/jpeg-audio.mp4")" = $'h264\n64\n48' ] || fail 'incorrect JPEG video stream'
+[ "$(probe v:0 stream=r_frame_rate "$work/jpeg-audio.mp4")" = 30/1 ] || fail 'requested frame rate was not retained'
+[ "$(probe a:0 stream=codec_name "$work/jpeg-audio.mp4")" = aac ] || fail 'missing JPEG video audio'
+duration=$(probe v:0 stream=duration "$work/jpeg-audio.mp4")
+awk -v d="$duration" 'BEGIN {exit !(d >= 1.95 && d <= 2.10)}' || fail 'JPEG was not displayed for the audio duration'
+printf 'PASS: mislabeled JPEG decoded once with MP3 audio and custom frame rate\n'
+
 # A video with frame side data must not be looped like a still image.
 ffmpeg -v error -f lavfi -i sine=frequency=440:duration=3 -c:a pcm_s16le "$work/long.wav"
 ./clipcrank --add-audio "$work/icc-profile.webp.mp4" "$work/long.wav" "$work/replacement.mp4"
